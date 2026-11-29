@@ -4505,5 +4505,208 @@ function closeModal(id) { document.getElementById(id).classList.remove('open'); 
 
 window.addEventListener('DOMContentLoaded', initApp);
 </script>
+
+<!-- ▼▼ Lumina 環境音ミキサー ここから ▼▼ -->
+<style>
+  #lumina-mixer-toggle {
+    position: fixed;
+    right: 14px;
+    bottom: 74px;
+    z-index: 95;
+    padding: 9px 14px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(74, 124, 89, 0.4);
+    background: rgba(255, 253, 247, 0.94);
+    backdrop-filter: blur(8px);
+    color: #2f4838;
+    font-size: 13px;
+    font-weight: 800;
+    box-shadow: 0 4px 14px rgba(74, 55, 40, 0.16);
+    cursor: pointer;
+  }
+  #lumina-mixer-panel {
+    position: fixed;
+    right: 14px;
+    bottom: 122px;
+    z-index: 150;
+    width: 300px;
+    max-width: calc(100vw - 28px);
+    padding: 15px;
+    border-radius: 16px;
+    border: 1.5px solid rgba(74, 124, 89, 0.28);
+    background: rgba(255, 253, 247, 0.97);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 12px 30px rgba(45, 35, 26, 0.2);
+    color: #2d231a;
+    font-size: 13.5px;
+    display: none;
+  }
+  #lumina-mixer-panel.open {
+    display: block;
+  }
+  .lm-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 11px;
+    font-weight: 900;
+    color: #4a3728;
+  }
+  .lm-stop-btn {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #e2d8c5;
+    background: #fff;
+    color: #6b5a4c;
+    cursor: pointer;
+  }
+  .lm-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 9px;
+  }
+  .lm-row.locked {
+    opacity: 0.55;
+  }
+  .lm-track-btn {
+    min-width: 128px;
+    text-align: left;
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid #d5dcd6;
+    background: #fff;
+    color: #2d231a;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .lm-track-btn.active {
+    background: #059669;
+    border-color: #059669;
+    color: #fff;
+  }
+  .lm-slider {
+    flex: 1;
+    accent-color: #059669;
+  }
+  .lm-note {
+    margin-top: 8px;
+    font-size: 11px;
+    color: #6b5a4c;
+    line-height: 1.45;
+  }
+</style>
+
+<button id="lumina-mixer-toggle" type="button">🎧 環境音</button>
+
+<div id="lumina-mixer-panel" aria-label="環境音ミキサー">
+  <div class="lm-header">
+    <span>🎧 環境音ミキサー</span>
+    <button id="lm-stop-all" class="lm-stop-btn" type="button">すべて停止</button>
+  </div>
+  <div id="lm-list"></div>
+  <div class="lm-note">雨音は無料で使えます。他の5種は Lumina Plus（準備中）で重ねがけ可能です。</div>
+</div>
+
+<script>
+(() => {
+  const AUDIO_BASE_URL = "https://pub-ce49e9c626f24a3da5af78516cba0d20.r2.dev";
+
+  const isPlusUser = () => localStorage.getItem("lumina_plus") === "true";
+
+  const TRACKS = [
+    { id: "rain",   label: "🌧 雨音",         file: "rain.mp3.mp3",   free: true },
+    { id: "fire",   label: "🔥 焚き火",       file: "fire.mp3.mp3",   free: false },
+    { id: "cafe",   label: "☕ カフェ",       file: "cafe.mp3.mp3",   free: false },
+    { id: "waves",  label: "🌊 波音",         file: "waves.mp3.mp3",  free: false },
+    { id: "forest", label: "🌲 森の風",       file: "forest.mp3.mp3", free: false },
+    { id: "night",  label: "🌙 夜のせせらぎ", file: "night.mp3.mp3",  free: false }
+  ];
+
+  const players = {};
+  const toggleBtn = document.getElementById("lumina-mixer-toggle");
+  const panel = document.getElementById("lumina-mixer-panel");
+  const listEl = document.getElementById("lm-list");
+  const stopAllBtn = document.getElementById("lm-stop-all");
+
+  toggleBtn.addEventListener("click", () => {
+    panel.classList.toggle("open");
+  });
+
+  TRACKS.forEach(track => {
+    const unlocked = track.free || isPlusUser();
+    players[track.id] = { audio: null, active: false, volume: 0.5 };
+
+    const row = document.createElement("div");
+    row.className = "lm-row" + (unlocked ? "" : " locked");
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "lm-track-btn";
+    btn.textContent = unlocked ? track.label : `🔒 ${track.label}`;
+    btn.addEventListener("click", () => {
+      if (!unlocked) {
+        if (typeof showToast === "function") {
+          showToast("🔒 Lumina Plus（準備中）で6種類の環境音を重ねがけできます");
+        } else {
+          alert("Lumina Plus（準備中）で6種類の環境音を重ねがけできます。");
+        }
+        return;
+      }
+      const state = players[track.id];
+      if (!state.audio) {
+        const audio = new Audio(`${AUDIO_BASE_URL}/${track.file}`);
+        audio.loop = true;
+        audio.volume = state.volume;
+        state.audio = audio;
+      }
+      if (state.active) {
+        state.audio.pause();
+        state.active = false;
+        btn.classList.remove("active");
+      } else {
+        state.audio.play().catch(err => console.warn("再生エラー:", err));
+        state.active = true;
+        btn.classList.add("active");
+      }
+    });
+
+    const slider = document.createElement("input");
+    slider.type = "range";
+    slider.min = "0";
+    slider.max = "1";
+    slider.step = "0.05";
+    slider.value = "0.5";
+    slider.className = "lm-slider";
+    slider.disabled = !unlocked;
+    slider.addEventListener("input", e => {
+      const vol = parseFloat(e.target.value);
+      players[track.id].volume = vol;
+      if (players[track.id].audio) {
+        players[track.id].audio.volume = vol;
+      }
+    });
+
+    row.appendChild(btn);
+    row.appendChild(slider);
+    listEl.appendChild(row);
+  });
+
+  stopAllBtn.addEventListener("click", () => {
+    Object.values(players).forEach(state => {
+      if (state.audio && state.active) {
+        state.audio.pause();
+        state.active = false;
+      }
+    });
+    listEl.querySelectorAll(".lm-track-btn.active").forEach(b => b.classList.remove("active"));
+  });
+})();
+</script>
+<!-- ▲▲ Lumina 環境音ミキサー ここまで ▲▲ -->
+
 </body>
 </html>
